@@ -51,8 +51,20 @@ public class BigramFrequencyPairs extends Configured implements Tool {
 			String[] words = line.trim().split("\\s+");
 			
 			/*
-			 * TODO: Your implementation goes here.
+			 * For each adjacent pair of words, emit the pair and a special marginal pair
+			 * The marginal pair has a special marker as the right element to track totals
+			 * We use empty string "" which sorts before other strings
 			 */
+			for (int i = 0; i < words.length - 1; i++) {
+				// Emit the marginal (A, "") with count 1 to track total for word A
+				// Empty string sorts before all other strings
+				BIGRAM.set(words[i], "");
+				context.write(BIGRAM, ONE);
+				
+				// Emit the actual bigram (A, B) with count 1
+				BIGRAM.set(words[i], words[i + 1]);
+				context.write(BIGRAM, ONE);
+			}
 		}
 	}
 
@@ -64,13 +76,47 @@ public class BigramFrequencyPairs extends Configured implements Tool {
 
 		// Reuse objects.
 		private final static FloatWritable VALUE = new FloatWritable();
+		private float marginalTotal = 0.0f;
+		private String currentWord = null;
 
 		@Override
 		public void reduce(PairOfStrings key, Iterable<IntWritable> values,
 				Context context) throws IOException, InterruptedException {
 			/*
-			 * TODO: Your implementation goes here.
+			 * Reducer: compute relative frequencies
+			 * The partitioner ensures all pairs with the same left element come to the same reducer
+			 * The natural sort order ensures pairs are sorted: first by left, then by right
+			 * Empty string "" sorts before all other strings, so we see (A, "") before (A, B1), (A, B2), etc.
 			 */
+			
+			// Sum the counts for this key
+			int sum = 0;
+			for (IntWritable value : values) {
+				sum += value.get();
+			}
+			
+			String leftWord = key.getLeftElement();
+			String rightWord = key.getRightElement();
+			
+			// Check if we're starting a new word
+			if (currentWord == null || !currentWord.equals(leftWord)) {
+				currentWord = leftWord;
+				marginalTotal = 0.0f;
+			}
+			
+			// If this is a marginal pair (A, ""), store the total and output it
+			if (rightWord.equals("")) {
+				marginalTotal = (float) sum;
+				// Output: "A\t\ttotal" (word, empty string, total)
+				VALUE.set(marginalTotal);
+				context.write(key, VALUE);
+			} else {
+				// This is a regular bigram (A, B), compute relative frequency
+				// marginalTotal should already be set from the previous (A, "") pair
+				float relativeFreq = sum / marginalTotal;
+				VALUE.set(relativeFreq);
+				context.write(key, VALUE);
+			}
 		}
 	}
 	
@@ -82,8 +128,14 @@ public class BigramFrequencyPairs extends Configured implements Tool {
 		public void reduce(PairOfStrings key, Iterable<IntWritable> values,
 				Context context) throws IOException, InterruptedException {
 			/*
-			 * TODO: Your implementation goes here.
+			 * Combiner: sum up the counts for each pair locally
 			 */
+			int sum = 0;
+			for (IntWritable value : values) {
+				sum += value.get();
+			}
+			SUM.set(sum);
+			context.write(key, SUM);
 		}
 	}
 

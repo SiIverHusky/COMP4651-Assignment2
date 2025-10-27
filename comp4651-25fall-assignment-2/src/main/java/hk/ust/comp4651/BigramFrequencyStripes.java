@@ -52,8 +52,16 @@ public class BigramFrequencyStripes extends Configured implements Tool {
 			String[] words = line.trim().split("\\s+");
 
 			/*
-			 * TODO: Your implementation goes here.
+			 * For each word, build a stripe (hash map) of its successors
 			 */
+			for (int i = 0; i < words.length - 1; i++) {
+				STRIPE.clear();
+				// Increment the count for the successor word
+				STRIPE.increment(words[i + 1]);
+				
+				KEY.set(words[i]);
+				context.write(KEY, STRIPE);
+			}
 		}
 	}
 
@@ -73,8 +81,36 @@ public class BigramFrequencyStripes extends Configured implements Tool {
 				Iterable<HashMapStringIntWritable> stripes, Context context)
 				throws IOException, InterruptedException {
 			/*
-			 * TODO: Your implementation goes here
+			 * Reducer: merge all stripes and compute relative frequencies
 			 */
+			SUM_STRIPES.clear();
+			
+			// Merge all stripes for this word
+			for (HashMapStringIntWritable stripe : stripes) {
+				SUM_STRIPES.plus(stripe);
+			}
+			
+			// Calculate the total count for this word
+			float total = 0.0f;
+			for (Integer count : SUM_STRIPES.values()) {
+				total += count;
+			}
+			
+			// First output: "word\t\ttotal"
+			BIGRAM.set(key.toString(), "");
+			FREQ.set(total);
+			context.write(BIGRAM, FREQ);
+			
+			// Then output each bigram with its relative frequency
+			for (Map.Entry<String, Integer> entry : SUM_STRIPES.entrySet()) {
+				String successor = entry.getKey();
+				int count = entry.getValue();
+				float relativeFreq = count / total;
+				
+				BIGRAM.set(key.toString(), successor);
+				FREQ.set(relativeFreq);
+				context.write(BIGRAM, FREQ);
+			}
 		}
 	}
 
@@ -92,8 +128,13 @@ public class BigramFrequencyStripes extends Configured implements Tool {
 				Iterable<HashMapStringIntWritable> stripes, Context context)
 				throws IOException, InterruptedException {
 			/*
-			 * TODO: Your implementation goes here
+			 * Combiner: merge all stripes for the same word locally
 			 */
+			SUM_STRIPES.clear();
+			for (HashMapStringIntWritable stripe : stripes) {
+				SUM_STRIPES.plus(stripe);
+			}
+			context.write(key, SUM_STRIPES);
 		}
 	}
 
