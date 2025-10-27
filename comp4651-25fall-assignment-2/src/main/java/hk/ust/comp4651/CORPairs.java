@@ -39,10 +39,13 @@ public class CORPairs extends Configured implements Tool {
 	private static final Logger LOG = Logger.getLogger(CORPairs.class);
 
 	/*
-	 * TODO: write your first-pass Mapper here
+	 * First-pass Mapper: Count frequency of each word in the entire document
 	 */
 	private static class CORMapper1 extends
 			Mapper<LongWritable, Text, Text, IntWritable> {
+		private static final Text WORD = new Text();
+		private static final IntWritable ONE = new IntWritable(1);
+		
 		@Override
 		public void map(LongWritable key, Text value, Context context)
 				throws IOException, InterruptedException {
@@ -50,49 +53,82 @@ public class CORPairs extends Configured implements Tool {
 			// Please use this tokenizer! DO NOT implement a tokenizer by yourself!
 			String clean_doc = value.toString().replaceAll("[^a-z A-Z]", " ");
 			StringTokenizer doc_tokenizer = new StringTokenizer(clean_doc);
-			/*
-			 * TODO: Your implementation goes here.
-			 */
+			
+			// Count each word occurrence in the document
+			while (doc_tokenizer.hasMoreTokens()) {
+				String word = doc_tokenizer.nextToken();
+				WORD.set(word);
+				context.write(WORD, ONE);
+			}
 		}
 	}
 
 	/*
-	 * TODO: Write your first-pass reducer here
+	 * First-pass Reducer: Sum up word frequencies
 	 */
 	private static class CORReducer1 extends
 			Reducer<Text, IntWritable, Text, IntWritable> {
+		private static final IntWritable TOTAL = new IntWritable();
+		
 		@Override
 		public void reduce(Text key, Iterable<IntWritable> values, Context context) throws IOException, InterruptedException {
-			/*
-			 * TODO: Your implementation goes here.
-			 */
+			// Sum all occurrences of this word
+			int sum = 0;
+			for (IntWritable value : values) {
+				sum += value.get();
+			}
+			TOTAL.set(sum);
+			context.write(key, TOTAL);
 		}
 	}
 
 
 	/*
-	 * TODO: write your second-pass Mapper here
+	 * Second-pass Mapper: Emit word pairs per line (unique pairs only)
 	 */
 	public static class CORPairsMapper2 extends Mapper<LongWritable, Text, PairOfStrings, IntWritable> {
+		private static final IntWritable ONE = new IntWritable(1);
+		private static final PairOfStrings PAIR = new PairOfStrings();
+		
 		@Override
 		protected void map(LongWritable key, Text value, Context context) throws IOException, InterruptedException {
 			// Please use this tokenizer! DO NOT implement a tokenizer by yourself!
 			StringTokenizer doc_tokenizer = new StringTokenizer(value.toString().replaceAll("[^a-z A-Z]", " "));
-			/*
-			 * TODO: Your implementation goes here.
-			 */
+			
+			// Collect unique words in this line using a sorted set
+			Set<String> sorted_word_set = new TreeSet<String>();
+			while (doc_tokenizer.hasMoreTokens()) {
+				sorted_word_set.add(doc_tokenizer.nextToken());
+			}
+			
+			// Convert to list for pair generation
+			List<String> words = new ArrayList<String>(sorted_word_set);
+			
+			// Emit all unique pairs (i, j) where i < j (alphabetically)
+			for (int i = 0; i < words.size(); i++) {
+				for (int j = i + 1; j < words.size(); j++) {
+					PAIR.set(words.get(i), words.get(j));
+					context.write(PAIR, ONE);
+				}
+			}
 		}
 	}
 
 	/*
-	 * TODO: write your second-pass Combiner here
+	 * Second-pass Combiner: Sum counts locally
 	 */
 	private static class CORPairsCombiner2 extends Reducer<PairOfStrings, IntWritable, PairOfStrings, IntWritable> {
+		private static final IntWritable SUM = new IntWritable();
+		
 		@Override
 		protected void reduce(PairOfStrings key, Iterable<IntWritable> values, Context context) throws IOException, InterruptedException {
-			/*
-			 * TODO: Your implementation goes here.
-			 */
+			// Sum up counts for this pair locally
+			int sum = 0;
+			for (IntWritable value : values) {
+				sum += value.get();
+			}
+			SUM.set(sum);
+			context.write(key, SUM);
 		}
 	}
 
@@ -138,13 +174,28 @@ public class CORPairs extends Configured implements Tool {
 		}
 
 		/*
-		 * TODO: write your second-pass Reducer here
+		 * Second-pass Reducer: Calculate COR(A, B) = Freq(A,B) / (Freq(A) * Freq(B))
 		 */
 		@Override
 		protected void reduce(PairOfStrings key, Iterable<IntWritable> values, Context context) throws IOException, InterruptedException {
-			/*
-			 * TODO: Your implementation goes here.
-			 */
+			// Sum the pair frequency
+			int pairFreq = 0;
+			for (IntWritable value : values) {
+				pairFreq += value.get();
+			}
+			
+			String word1 = key.getLeftElement();
+			String word2 = key.getRightElement();
+			
+			// Get individual word frequencies from the preloaded map
+			Integer freq1 = word_total_map.get(word1);
+			Integer freq2 = word_total_map.get(word2);
+			
+			// Calculate COR(A, B)
+			if (freq1 != null && freq2 != null && freq1 > 0 && freq2 > 0) {
+				double cor = (double) pairFreq / (freq1 * freq2);
+				context.write(key, new DoubleWritable(cor));
+			}
 		}
 	}
 

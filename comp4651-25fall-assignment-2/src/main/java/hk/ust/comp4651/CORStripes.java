@@ -29,10 +29,13 @@ public class CORStripes extends Configured implements Tool {
 	private static final Logger LOG = Logger.getLogger(CORStripes.class);
 
 	/*
-	 * TODO: write your first-pass Mapper here
+	 * First-pass Mapper: Count frequency of each word in the entire document
 	 */
 	private static class CORMapper1 extends
 			Mapper<LongWritable, Text, Text, IntWritable> {
+		private static final Text WORD = new Text();
+		private static final IntWritable ONE = new IntWritable(1);
+		
 		@Override
 		public void map(LongWritable key, Text value, Context context)
 				throws IOException, InterruptedException {
@@ -40,29 +43,42 @@ public class CORStripes extends Configured implements Tool {
 			// Please use this tokenizer! DO NOT implement a tokenizer by yourself!
 			String clean_doc = value.toString().replaceAll("[^a-z A-Z]", " ");
 			StringTokenizer doc_tokenizer = new StringTokenizer(clean_doc);
-			/*
-			 * TODO: Your implementation goes here.
-			 */
+			
+			// Count each word occurrence in the document
+			while (doc_tokenizer.hasMoreTokens()) {
+				String word = doc_tokenizer.nextToken();
+				WORD.set(word);
+				context.write(WORD, ONE);
+			}
 		}
 	}
 
 	/*
-	 * TODO: Write your first-pass reducer here
+	 * First-pass Reducer: Sum up word frequencies
 	 */
 	private static class CORReducer1 extends
 			Reducer<Text, IntWritable, Text, IntWritable> {
+		private static final IntWritable TOTAL = new IntWritable();
+		
 		@Override
 		public void reduce(Text key, Iterable<IntWritable> values, Context context) throws IOException, InterruptedException {
-			/*
-			 * TODO: Your implementation goes here.
-			 */
+			// Sum all occurrences of this word
+			int sum = 0;
+			for (IntWritable value : values) {
+				sum += value.get();
+			}
+			TOTAL.set(sum);
+			context.write(key, TOTAL);
 		}
 	}
 
 	/*
-	 * TODO: write your second-pass Mapper here
+	 * Second-pass Mapper: Emit stripes for word co-occurrences per line
 	 */
 	public static class CORStripesMapper2 extends Mapper<LongWritable, Text, Text, MapWritable> {
+		private static final Text KEY = new Text();
+		private static final IntWritable ONE = new IntWritable(1);
+		
 		@Override
 		protected void map(LongWritable key, Text value, Context context) throws IOException, InterruptedException {
 			Set<String> sorted_word_set = new TreeSet<String>();
@@ -72,23 +88,57 @@ public class CORStripes extends Configured implements Tool {
 			while (doc_tokenizers.hasMoreTokens()) {
 				sorted_word_set.add(doc_tokenizers.nextToken());
 			}
-			/*
-			 * TODO: Your implementation goes here.
-			 */
+			
+			// Convert to list for easier iteration
+			List<String> words = new ArrayList<String>(sorted_word_set);
+			
+			// For each word, create a stripe of co-occurring words
+			for (int i = 0; i < words.size(); i++) {
+				MapWritable stripe = new MapWritable();
+				
+				// Add all other words in the line to this word's stripe
+				for (int j = 0; j < words.size(); j++) {
+					if (i != j) {
+						stripe.put(new Text(words.get(j)), ONE);
+					}
+				}
+				
+				// Emit the word and its stripe
+				KEY.set(words.get(i));
+				context.write(KEY, stripe);
+			}
 		}
 	}
 
 	/*
-	 * TODO: write your second-pass Combiner here
+	 * Second-pass Combiner: Merge stripes locally
 	 */
 	public static class CORStripesCombiner2 extends Reducer<Text, MapWritable, Text, MapWritable> {
 		static IntWritable ZERO = new IntWritable(0);
 
 		@Override
 		protected void reduce(Text key, Iterable<MapWritable> values, Context context) throws IOException, InterruptedException {
-			/*
-			 * TODO: Your implementation goes here.
-			 */
+			// Merge all stripes for this word
+			MapWritable mergedStripe = new MapWritable();
+			
+			for (MapWritable stripe : values) {
+				for (Map.Entry<Writable, Writable> entry : stripe.entrySet()) {
+					Text word = (Text) entry.getKey();
+					IntWritable count = (IntWritable) entry.getValue();
+					
+					// If word already exists in merged stripe, add to it
+					IntWritable currentCount = (IntWritable) mergedStripe.get(word);
+					if (currentCount != null) {
+						mergedStripe.put(new Text(word.toString()), 
+							new IntWritable(currentCount.get() + count.get()));
+					} else {
+						mergedStripe.put(new Text(word.toString()), 
+							new IntWritable(count.get()));
+					}
+				}
+			}
+			
+			context.write(key, mergedStripe);
 		}
 	}
 
@@ -135,13 +185,55 @@ public class CORStripes extends Configured implements Tool {
 		}
 
 		/*
-		 * TODO: write your second-pass Reducer here
+		 * Second-pass Reducer: Calculate COR(A, B) for each pair
 		 */
 		@Override
 		protected void reduce(Text key, Iterable<MapWritable> values, Context context) throws IOException, InterruptedException {
-			/*
-			 * TODO: Your implementation goes here.
-			 */
+			// Merge all stripes for this word
+			MapWritable mergedStripe = new MapWritable();
+			
+			for (MapWritable stripe : values) {
+				for (Map.Entry<Writable, Writable> entry : stripe.entrySet()) {
+					Text word = (Text) entry.getKey();
+					IntWritable count = (IntWritable) entry.getValue();
+					
+					// If word already exists in merged stripe, add to it
+					IntWritable currentCount = (IntWritable) mergedStripe.get(word);
+					if (currentCount != null) {
+						mergedStripe.put(new Text(word.toString()), 
+							new IntWritable(currentCount.get() + count.get()));
+					} else {
+						mergedStripe.put(new Text(word.toString()), 
+							new IntWritable(count.get()));
+					}
+				}
+			}
+			
+			// Get frequency of the current word
+			String word1 = key.toString();
+			Integer freq1 = word_total_map.get(word1);
+			
+			if (freq1 == null || freq1 == 0) {
+				return;
+			}
+			
+			// For each co-occurring word, calculate COR
+			// Only output pairs where word1 < word2 alphabetically to avoid duplicates
+			for (Map.Entry<Writable, Writable> entry : mergedStripe.entrySet()) {
+				String word2 = ((Text) entry.getKey()).toString();
+				int pairFreq = ((IntWritable) entry.getValue()).get();
+				
+				// Only output if word1 is alphabetically smaller than word2
+				if (word1.compareTo(word2) < 0) {
+					Integer freq2 = word_total_map.get(word2);
+					
+					if (freq2 != null && freq2 > 0) {
+						double cor = (double) pairFreq / (freq1 * freq2);
+						PairOfStrings pair = new PairOfStrings(word1, word2);
+						context.write(pair, new DoubleWritable(cor));
+					}
+				}
+			}
 		}
 	}
 
