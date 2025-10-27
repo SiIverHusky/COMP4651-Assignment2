@@ -134,7 +134,36 @@ public class Part_3 {
 
     /** Recursively delete ALL empty files (length == 0) under 'root'. */
     public static void delEmptyFilesRecursive(Path root) throws IOException {
-
+        FileSystem fs = fs();
+        
+        // Safety check: ensure we're operating under the allowed root
+        ensureUnder(fs, root, root);
+        
+        // Check if root exists
+        if (!fs.exists(root)) {
+            return;
+        }
+        
+        // List all items in the current directory
+        FileStatus[] statuses = fs.listStatus(root);
+        
+        for (FileStatus status : statuses) {
+            Path currentPath = status.getPath();
+            
+            // Safety check for each path
+            ensureUnder(fs, root, currentPath);
+            
+            if (status.isDirectory()) {
+                // Recursively process subdirectories
+                delEmptyFilesRecursive(currentPath);
+            } else if (status.isFile()) {
+                // Check if file is empty (length == 0)
+                if (status.getLen() == 0) {
+                    // Delete the empty file
+                    fs.delete(currentPath, false);
+                }
+            }
+        }
     }
 
     /**
@@ -142,7 +171,37 @@ public class Part_3 {
      * Exact suffix match, case-sensitive. Example: ".tmp" matches "a.tmp" but NOT "a.tmp.bak".
      */
     public static void delBySuffixRecursive(Path root, String suffix) throws IOException {
-
+        FileSystem fs = fs();
+        
+        // Safety check: ensure we're operating under the allowed root
+        ensureUnder(fs, root, root);
+        
+        // Check if root exists
+        if (!fs.exists(root)) {
+            return;
+        }
+        
+        // List all items in the current directory
+        FileStatus[] statuses = fs.listStatus(root);
+        
+        for (FileStatus status : statuses) {
+            Path currentPath = status.getPath();
+            
+            // Safety check for each path
+            ensureUnder(fs, root, currentPath);
+            
+            if (status.isDirectory()) {
+                // Recursively process subdirectories
+                delBySuffixRecursive(currentPath, suffix);
+            } else if (status.isFile()) {
+                // Check if file name ends with the specified suffix
+                String fileName = currentPath.getName();
+                if (fileName.endsWith(suffix)) {
+                    // Delete the file
+                    fs.delete(currentPath, false);
+                }
+            }
+        }
     }
 
     /**

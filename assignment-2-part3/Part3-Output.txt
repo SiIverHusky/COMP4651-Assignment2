@@ -1,0 +1,4 @@
+Sandbox (logical): /user/cloudera/part3
+Sandbox (actual) : hdfs://quickstart.cloudera:8020/user/cloudera/part3
+BEFORE files=14 bytes=20735
+AFTER  files=8 bytes=18062
