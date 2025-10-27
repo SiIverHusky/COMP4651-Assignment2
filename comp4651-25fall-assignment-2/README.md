@@ -55,7 +55,7 @@ $ hadoop fs -put 1400-8.txt .
 ```
 We can now run the WordCount example to count the occurrences of each word in the file we've just copied:
 ```
-$ hadoop jar target/assignment-2-1.0-SNAPSHOT.jar hk.ust.comp4651.WordCount -input 1400-8.txt -output wc -numReducers 2
+$ hadoop jar target/assignment-3-1.0-SNAPSHOT.jar hk.ust.comp4651.WordCount -input 1400-8.txt -output wc -numReducers 2
 ```
 > Hadoop will print out a wealth of runtime information to track the job execution. Examining this information will give you a clear idea about what's going on there.
 
@@ -67,7 +67,7 @@ Along with the two splits, there is an empty file called `_SUCCESS`, which indic
 
 We have provided a handy tool (`AnalyzeWordCount.java`) to analyze the output:
 ```
-$ hadoop jar target/assignment-2-1.0-SNAPSHOT.jar hk.ust.comp4651.AnalyzeWordCount -input wc
+$ hadoop jar target/assignment-3-1.0-SNAPSHOT.jar hk.ust.comp4651.AnalyzeWordCount -input wc
 ```
 The tool scans the output in `wc` and generates the following statistical summary:
 ```
@@ -129,11 +129,11 @@ where the three terms are tab-delimited (`"\t"`).
 
 Once you are done coding, you can build your programs by `mvn clean package --settings settings.xml`, and run them:
 ```
-$ hadoop jar target/assignment-2-1.0-SNAPSHOT.jar hk.ust.comp4651.BigramCountPairs -input 1400-8.txt -output bc -numReducers 2
+$ hadoop jar target/assignment-3-1.0-SNAPSHOT.jar hk.ust.comp4651.BigramCountPairs -input 1400-8.txt -output bc -numReducers 2
 ```
 To debug, you can either examine the output manually or use the analysis tool provided in `AnalyzeBigramCount.java`:
 ```
-$ hadoop jar target/assignment-2-1.0-SNAPSHOT.jar hk.ust.comp4651.AnalyzeBigramCount -input bc
+$ hadoop jar target/assignment-3-1.0-SNAPSHOT.jar hk.ust.comp4651.AnalyzeBigramCount -input bc
 ```
 As a reference, you should see something like this:
 ```
@@ -194,13 +194,13 @@ We can tell from the output above that "It" has 2 occurrences, both succeeded by
 
 Once you are done coding, you can build your programs by `mvn clean package --settings settings.xml`, and run them:
 ```
-$ hadoop jar target/assignment-2-1.0-SNAPSHOT.jar hk.ust.comp4651.BigramFrequencyPairs -input 1400-8.txt -output bc -numReducers 2
+$ hadoop jar target/assignment-3-1.0-SNAPSHOT.jar hk.ust.comp4651.BigramFrequencyPairs -input 1400-8.txt -output bc -numReducers 2
 ```
 In the command above, we have specified the input file, the output path, and the number of reducers. You are free to try something different.
 
 To debug, we have provided a handy tool (`AnalyzeBigramFrequency.java`) which you can use to produce a statistical summary of your output. For example, if you are interested in bigrams starting with "the", you can extract the ten most frequent occurrences by
 ```
-$ hadoop jar target/assignment-2-1.0-SNAPSHOT.jar hk.ust.comp4651.AnalyzeBigramFrequency -input bc -word the
+$ hadoop jar target/assignment-3-1.0-SNAPSHOT.jar hk.ust.comp4651.AnalyzeBigramFrequency -input bc -word the
 Ten most frequent bigrams starting with the:
 the		7216.0
 the	same	0.011086474
@@ -246,7 +246,7 @@ Similar to Warming up 2 and Part 1, you will build two versions of the program:
 
 Once you are done coding, you can build your programs by `mvn clean package --settings settings.xml`, and run them:
 ```
-$ hadoop jar target/assignment-2-1.0-SNAPSHOT.jar hk.ust.comp4651.CORStripes -input cor-demo-sample.txt -output cor -numReducers 2
+$ hadoop jar target/assignment-3-1.0-SNAPSHOT.jar hk.ust.comp4651.CORStripes -input cor-demo-sample.txt -output cor -numReducers 2
 ```
 In the command above, we have specified the input file, the output path, and the number of reducers. You are free to try something different.
 
